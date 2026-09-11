@@ -1,92 +1,51 @@
 package com.example.focusup.data
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
+import com.example.focusup.data.db.AppDatabase
 import java.util.Calendar
 
+/**
+ * Punto de acceso a las tareas. Antes serializaba una lista completa a JSON
+ * en SharedPreferences en cada operacion; ahora delega en Room (SQLite real),
+ * con consultas independientes por operacion.
+ *
+ * Se mantienen exactamente las mismas firmas publicas que tenia la version
+ * anterior para que ninguna Activity necesite cambiar.
+ */
 object TaskStorage {
 
-    private const val PREFS_NAME = "focusup_prefs"
-    private const val KEY_TASKS = "tasks_json"
+    private fun dao(context: Context) = AppDatabase.getInstance(context).taskDao()
 
-    fun getTasks(context: Context): MutableList<Task> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val json = prefs.getString(KEY_TASKS, null) ?: return mutableListOf()
-
-        val list = mutableListOf<Task>()
-        val array = JSONArray(json)
-        for (i in 0 until array.length()) {
-            val obj = array.getJSONObject(i)
-            list.add(
-                Task(
-                    id = obj.getLong("id"),
-                    title = obj.getString("title"),
-                    deadline = obj.getString("deadline"),
-                    deadlineMillis = obj.optLong("deadlineMillis", 0L),
-                    priority = obj.getString("priority"),
-                    isDone = obj.getBoolean("isDone"),
-                    completedAtMillis = obj.optLong("completedAtMillis", 0L),
-                    note = obj.optString("note", "")
-                )
-            )
-        }
-        return list
-    }
-
-    fun saveTasks(context: Context, tasks: List<Task>) {
-        val array = JSONArray()
-        for (task in tasks) {
-            val obj = JSONObject()
-            obj.put("id", task.id)
-            obj.put("title", task.title)
-            obj.put("deadline", task.deadline)
-            obj.put("deadlineMillis", task.deadlineMillis)
-            obj.put("priority", task.priority)
-            obj.put("isDone", task.isDone)
-            obj.put("completedAtMillis", task.completedAtMillis)
-            obj.put("note", task.note)
-            array.put(obj)
-        }
-
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_TASKS, array.toString()).apply()
-    }
+    fun getTasks(context: Context): MutableList<Task> =
+        dao(context).getAll().toMutableList()
 
     fun addTask(context: Context, task: Task) {
-        val tasks = getTasks(context)
-        tasks.add(0, task)
-        saveTasks(context, tasks)
+        dao(context).insert(task)
     }
 
     fun updateTask(context: Context, updated: Task) {
         val tasks = getTasks(context)
-        val index = tasks.indexOfFirst { it.id == updated.id }
-        if (index != -1) {
-            val anterior = tasks[index]
-            val tareaFinal = if (updated.isDone && !anterior.isDone) {
-                updated.copy(completedAtMillis = System.currentTimeMillis())
-            } else if (!updated.isDone) {
-                updated.copy(completedAtMillis = 0L)
-            } else {
-                updated
-            }
-            tasks[index] = tareaFinal
-            saveTasks(context, tasks)
+        val anterior = tasks.find { it.id == updated.id } ?: run {
+            dao(context).insert(updated)
+            return
         }
+        val tareaFinal = if (updated.isDone && !anterior.isDone) {
+            updated.copy(completedAtMillis = System.currentTimeMillis())
+        } else if (!updated.isDone) {
+            updated.copy(completedAtMillis = 0L)
+        } else {
+            updated
+        }
+        dao(context).update(tareaFinal)
     }
 
     fun deleteTask(context: Context, task: Task) {
-        val tasks = getTasks(context)
-        tasks.removeAll { it.id == task.id }
-        saveTasks(context, tasks)
+        dao(context).delete(task)
     }
 
-    fun getPendingCount(context: Context): Int =
-        getTasks(context).count { !it.isDone }
+    fun getPendingCount(context: Context): Int = dao(context).getPendingCount()
 
-    fun getCompletedCount(context: Context): Int =
-        getTasks(context).count { it.isDone }
+    fun getCompletedCount(context: Context): Int = dao(context).getCompletedCount()
 
     fun getTasksForDay(context: Context, dayMillis: Long): List<Task> {
         val cal = Calendar.getInstance()

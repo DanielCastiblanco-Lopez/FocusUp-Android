@@ -1,6 +1,11 @@
 package com.example.focusup.data
 
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "tasks")
 data class Task(
+    @PrimaryKey
     val id: Long = System.currentTimeMillis(),
     val title: String,
     val deadline: String,        // texto mostrado, ej: "20 jun 2026"

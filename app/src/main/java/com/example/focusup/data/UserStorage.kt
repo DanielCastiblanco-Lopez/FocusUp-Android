@@ -1,68 +1,41 @@
 package com.example.focusup.data
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
+import com.example.focusup.data.db.AppDatabase
 
 /**
- * Guarda las cuentas registradas y controla la sesion activa,
- * todo en SharedPreferences como JSON (sin base de datos).
+ * Punto de acceso a las cuentas de usuario. Ahora los datos viven en Room
+ * (SQLite real) y las contrasenas se guardan como hash+sal, nunca en texto
+ * plano (ver PasswordHasher).
+ *
+ * La sesion activa (que correo esta logueado) y la fecha de primer uso
+ * siguen en SharedPreferences a proposito: son un par de valores sueltos,
+ * no una coleccion de registros, asi que SharedPreferences sigue siendo la
+ * herramienta correcta ahi.
  */
 object UserStorage {
 
     private const val PREFS_NAME = "focusup_prefs"
-    private const val KEY_USERS = "users_json"
     private const val KEY_LOGGED_IN_EMAIL = "logged_in_email"
     private const val KEY_FIRST_USE_DATE = "first_use_date"
 
-    private fun getUsers(context: Context): MutableList<User> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val json = prefs.getString(KEY_USERS, null) ?: return mutableListOf()
-
-        val list = mutableListOf<User>()
-        val array = JSONArray(json)
-        for (i in 0 until array.length()) {
-            val obj = array.getJSONObject(i)
-            list.add(
-                User(
-                    nombres = obj.getString("nombres"),
-                    apellidos = obj.getString("apellidos"),
-                    cedula = obj.getString("cedula"),
-                    email = obj.getString("email"),
-                    password = obj.getString("password"),
-                    fechaNacimiento = obj.getString("fechaNacimiento")
-                )
-            )
-        }
-        return list
-    }
-
-    private fun saveUsers(context: Context, users: List<User>) {
-        val array = JSONArray()
-        for (u in users) {
-            val obj = JSONObject()
-            obj.put("nombres", u.nombres)
-            obj.put("apellidos", u.apellidos)
-            obj.put("cedula", u.cedula)
-            obj.put("email", u.email)
-            obj.put("password", u.password)
-            obj.put("fechaNacimiento", u.fechaNacimiento)
-            array.put(obj)
-        }
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_USERS, array.toString()).apply()
-    }
+    private fun dao(context: Context) = AppDatabase.getInstance(context).userDao()
 
     /** true si el correo ya esta registrado */
     fun emailExists(context: Context, email: String): Boolean =
-        getUsers(context).any { it.email.equals(email, ignoreCase = true) }
+        dao(context).findByEmail(email) != null
 
-    /** Registra un usuario nuevo. Devuelve false si el correo ya existe. */
+    /** Registra un usuario nuevo. Devuelve false si el correo ya existe.
+     *  La contrasena que llega en `user.password` se recibe en texto plano
+     *  (viene del formulario) y aqui mismo se hashea antes de guardar. */
     fun registerUser(context: Context, user: User): Boolean {
         if (emailExists(context, user.email)) return false
-        val users = getUsers(context)
-        users.add(user)
-        saveUsers(context, users)
+        val salt = PasswordHasher.generateSalt()
+        val hashed = user.copy(
+            password = PasswordHasher.hash(user.password, salt),
+            passwordSalt = salt
+        )
+        dao(context).insert(hashed)
         setLoggedInUser(context, user.email)
         markFirstUseIfNeeded(context)
         return true
@@ -91,13 +64,10 @@ object UserStorage {
 
     /** Intenta iniciar sesion. Devuelve el usuario si las credenciales son correctas, o null. */
     fun login(context: Context, email: String, password: String): User? {
-        val user = getUsers(context).find {
-            it.email.equals(email, ignoreCase = true) && it.password == password
-        }
-        if (user != null) {
-            setLoggedInUser(context, user.email)
-            markFirstUseIfNeeded(context)
-        }
+        val user = dao(context).findByEmail(email) ?: return null
+        if (!PasswordHasher.matches(password, user.passwordSalt, user.password)) return null
+        setLoggedInUser(context, user.email)
+        markFirstUseIfNeeded(context)
         return user
     }
 
@@ -115,39 +85,43 @@ object UserStorage {
     fun getCurrentUser(context: Context): User? {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val email = prefs.getString(KEY_LOGGED_IN_EMAIL, null) ?: return null
-        return getUsers(context).find { it.email.equals(email, ignoreCase = true) }
+        return dao(context).findByEmail(email)
     }
 
     fun isLoggedIn(context: Context): Boolean = getCurrentUser(context) != null
 
-    /** Actualiza los datos de perfil del usuario actualmente logueado */
+    /** Actualiza los datos de perfil del usuario actualmente logueado.
+     *  El email es la clave primaria en Room: si cambia, no basta con un
+     *  UPDATE (no encontraria la fila vieja), asi que se borra la fila
+     *  anterior y se inserta la nueva. */
     fun updateCurrentUser(context: Context, updated: User) {
-        val users = getUsers(context)
         val currentEmail = getCurrentUser(context)?.email ?: return
-        val index = users.indexOfFirst { it.email.equals(currentEmail, ignoreCase = true) }
-        if (index != -1) {
-            users[index] = updated
-            saveUsers(context, users)
-            setLoggedInUser(context, updated.email)
+        val anterior = dao(context).findByEmail(currentEmail) ?: return
+
+        if (!updated.email.equals(anterior.email, ignoreCase = true)) {
+            dao(context).delete(anterior)
+            dao(context).insert(updated)
+        } else {
+            dao(context).update(updated)
         }
+        setLoggedInUser(context, updated.email)
     }
 
     /** Cambia la contrasena del usuario actual. Devuelve false si la actual no coincide. */
     fun changePassword(context: Context, currentPassword: String, newPassword: String): Boolean {
         val user = getCurrentUser(context) ?: return false
-        if (user.password != currentPassword) return false
-        updateCurrentUser(context, user.copy(password = newPassword))
+        if (!PasswordHasher.matches(currentPassword, user.passwordSalt, user.password)) return false
+        val salt = PasswordHasher.generateSalt()
+        updateCurrentUser(context, user.copy(password = PasswordHasher.hash(newPassword, salt), passwordSalt = salt))
         return true
     }
 
     /** Cambia la contrasena de una cuenta por correo, sin necesidad de sesion activa
      * (usado en el flujo de "Olvidaste tu contrasena"). */
     fun resetPassword(context: Context, email: String, newPassword: String): Boolean {
-        val users = getUsers(context)
-        val index = users.indexOfFirst { it.email.equals(email, ignoreCase = true) }
-        if (index == -1) return false
-        users[index] = users[index].copy(password = newPassword)
-        saveUsers(context, users)
+        val user = dao(context).findByEmail(email) ?: return false
+        val salt = PasswordHasher.generateSalt()
+        dao(context).update(user.copy(password = PasswordHasher.hash(newPassword, salt), passwordSalt = salt))
         return true
     }
 }
