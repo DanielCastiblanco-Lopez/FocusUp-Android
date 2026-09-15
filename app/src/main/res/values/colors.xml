@@ -27,4 +27,9 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 
+    <!-- Antes hardcodeados con Color.parseColor(...) directo en Kotlin -->
+    <color name="bar_inactive">#BDC3C7</color>       <!-- barra/segmento inactivo (HomeActivity) -->
+    <color name="progress_track">#D5DBDB</color>     <!-- pista de fondo del anillo de progreso -->
+    <color name="primary_soft">#A9DFD8</color>       <!-- variante clara de primary (dia no activo en estadisticas) -->
+
 </resources>

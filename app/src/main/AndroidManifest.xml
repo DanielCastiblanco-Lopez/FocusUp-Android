@@ -62,6 +62,14 @@
             android:name=".ProfileActivity"
             android:exported="false" />
 
+        <!-- Recibe la alarma que avisa cuando termina una sesion Pomodoro,
+             aunque la app este cerrada. No se lanza desde fuera de la app
+             (exported=false), solo el propio FocusUp la dispara via
+             AlarmManager. -->
+        <receiver
+            android:name=".PomodoroAlarmReceiver"
+            android:exported="false" />
+
     </application>
 
 </manifest>

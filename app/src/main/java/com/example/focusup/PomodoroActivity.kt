@@ -1,9 +1,8 @@
 package com.example.focusup
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
+import android.Manifest
 import android.content.Context
-import android.graphics.Color
+import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +14,7 @@ import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.cardview.widget.CardView
@@ -44,7 +44,30 @@ class PomodoroActivity : AppCompatActivity() {
     private var isRunning = false
     private var isPaused = false
 
-    private val CHANNEL_ID = "focusup_pomodoro_channel"
+    // En Android 13+ (API 33) el permiso de notificaciones es "peligroso":
+    // no basta con declararlo en el Manifest, hay que pedirlo en tiempo de
+    // ejecucion con este dialogo del sistema. Sin esto, checkSelfPermission
+    // queda denegado por defecto y manager.notify(...) no hace nada, ni con
+    // la app abierta (showNotification) ni cerrada (PomodoroAlarmReceiver).
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { concedido ->
+        if (!concedido) {
+            android.widget.Toast.makeText(
+                this,
+                "Sin el permiso de notificaciones no podras saber cuando termina tu sesion",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun pedirPermisoNotificacionesSiHaceFalta() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,7 +83,8 @@ class PomodoroActivity : AppCompatActivity() {
         btnReset = findViewById(R.id.btnReset)
         actvTask = findViewById(R.id.actvTask)
 
-        createNotificationChannel()
+        PomodoroNotifications.createChannel(this)
+        pedirPermisoNotificacionesSiHaceFalta()
         setupTaskDropdown()
 
         val timerCircle = findViewById<CardView>(R.id.cardTimerCenter)
@@ -136,6 +160,12 @@ class PomodoroActivity : AppCompatActivity() {
         }
 
         when {
+            // Red de seguridad: en el caso normal, PomodoroAlarmReceiver ya
+            // guardo la sesion y mostro la notificacion aunque la app
+            // estuviera cerrada, y dejo el estado "vacio" (isRunning=false).
+            // Esta rama solo se activa si, por lo que sea (reinicio del
+            // telefono, un fabricante que bloquea hasta las alarmas), la
+            // alarma nunca llego a sonar.
             estado.alreadyFinished -> {
                 isRunning = false
                 isPaused = false
@@ -223,6 +253,18 @@ class PomodoroActivity : AppCompatActivity() {
         }.start()
 
         guardarEstadoActual()
+
+        // Programamos el mismo final con AlarmManager para que la notificacion
+        // y el guardado de la sesion pasen aunque el usuario cierre la app o
+        // el sistema mate el proceso antes de que este CountDownTimer llegue
+        // a onFinish().
+        val tareaNombre = actvTask.text?.toString() ?: ""
+        PomodoroAlarmScheduler.schedule(
+            this,
+            System.currentTimeMillis() + remainingMillis,
+            totalMillis,
+            tareaNombre
+        )
     }
 
     private fun pauseTimer() {
@@ -231,6 +273,7 @@ class PomodoroActivity : AppCompatActivity() {
         isPaused = true
         actualizarEstadoVisual()
         guardarEstadoActual()
+        PomodoroAlarmScheduler.cancel(this)
     }
 
     private fun resetTimer() {
@@ -242,6 +285,7 @@ class PomodoroActivity : AppCompatActivity() {
         updateProgressRing()
         actualizarEstadoVisual()
         guardarEstadoActual()
+        PomodoroAlarmScheduler.cancel(this)
     }
 
     private fun actualizarEstadoVisual() {
@@ -250,19 +294,19 @@ class PomodoroActivity : AppCompatActivity() {
                 btnStart.text = "Pausar"
                 btnStart.icon = androidx.core.content.ContextCompat.getDrawable(this, android.R.drawable.ic_media_pause)
                 tvSessionStatus.text = "En curso"
-                tvSessionStatus.background.setTint(Color.parseColor("#18BC9C"))
+                tvSessionStatus.background.setTint(androidx.core.content.ContextCompat.getColor(this, R.color.primary))
             }
             isPaused -> {
                 btnStart.text = "Reanudar"
                 btnStart.icon = androidx.core.content.ContextCompat.getDrawable(this, android.R.drawable.ic_media_play)
                 tvSessionStatus.text = "En pausa"
-                tvSessionStatus.background.setTint(Color.parseColor("#F39C12"))
+                tvSessionStatus.background.setTint(androidx.core.content.ContextCompat.getColor(this, R.color.priority_medium))
             }
             else -> {
                 btnStart.text = "Iniciar sesion"
                 btnStart.icon = androidx.core.content.ContextCompat.getDrawable(this, android.R.drawable.ic_media_play)
                 tvSessionStatus.text = "Listo para empezar"
-                tvSessionStatus.background.setTint(Color.parseColor("#7F8C8D"))
+                tvSessionStatus.background.setTint(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary))
             }
         }
     }
@@ -326,6 +370,10 @@ class PomodoroActivity : AppCompatActivity() {
     }
 
     private fun onPomodoroFinished() {
+        // Cancelamos la alarma programada: ya terminamos de forma normal con
+        // la app abierta, asi que no queremos que la alarma vuelva a saltar
+        // (y a duplicar la sesion guardada) unos instantes despues.
+        PomodoroAlarmScheduler.cancel(this)
         playSound()
         vibrate()
         showNotification()
@@ -353,65 +401,29 @@ class PomodoroActivity : AppCompatActivity() {
         StreakStorage.markActiveToday(this)
     }
 
+    private var sessionAdapter: SessionAdapter? = null
+
     private fun mostrarUltimasSesiones() {
-        val container = findViewById<LinearLayout>(R.id.containerRecentSessionsPomodoro)
+        val recycler = findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.containerRecentSessionsPomodoro)
         val tvNoSessions = findViewById<TextView>(R.id.tvNoSessionsPomodoro)
-        container.removeAllViews()
 
         val sesiones = PomodoroStorage.getSessions(this).take(3)
 
         if (sesiones.isEmpty()) {
             tvNoSessions.visibility = View.VISIBLE
+            recycler.visibility = View.GONE
             return
         }
         tvNoSessions.visibility = View.GONE
+        recycler.visibility = View.VISIBLE
 
-        for (sesion in sesiones) {
-            val card = CardView(this)
-            val cardParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            cardParams.bottomMargin = dpToPx(10)
-            card.layoutParams = cardParams
-            card.radius = dpToPx(12).toFloat()
-            card.cardElevation = dpToPx(3).toFloat()
-            card.setCardBackgroundColor(Color.parseColor("#FFFFFF"))
-
-            val fila = LinearLayout(this)
-            fila.orientation = LinearLayout.HORIZONTAL
-            fila.gravity = Gravity.CENTER_VERTICAL
-            fila.setPadding(dpToPx(16), dpToPx(16), dpToPx(16), dpToPx(16))
-
-            val columnaTexto = LinearLayout(this)
-            columnaTexto.orientation = LinearLayout.VERTICAL
-            val columnaParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT)
-            columnaParams.weight = 1f
-            columnaTexto.layoutParams = columnaParams
-
-            val tvNombre = TextView(this)
-            tvNombre.text = sesion.taskName
-            tvNombre.setTextColor(Color.parseColor("#2C3E50"))
-            tvNombre.textSize = 14f
-            tvNombre.setTypeface(null, android.graphics.Typeface.BOLD)
-            columnaTexto.addView(tvNombre)
-
-            val tvFecha = TextView(this)
-            tvFecha.text = DateUtils.formatSessionDate(sesion.timestamp)
-            tvFecha.setTextColor(Color.parseColor("#7F8C8D"))
-            tvFecha.textSize = 12f
-            columnaTexto.addView(tvFecha)
-
-            fila.addView(columnaTexto)
-
-            val tvMinutos = TextView(this)
-            tvMinutos.text = "${sesion.minutes} min"
-            tvMinutos.setTextColor(Color.parseColor("#18BC9C"))
-            tvMinutos.textSize = 16f
-            tvMinutos.setTypeface(null, android.graphics.Typeface.BOLD)
-            fila.addView(tvMinutos)
-
-            card.addView(fila)
-            container.addView(card)
+        val adapter = sessionAdapter
+        if (adapter == null) {
+            recycler.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
+            sessionAdapter = SessionAdapter(sesiones)
+            recycler.adapter = sessionAdapter
+        } else {
+            adapter.updateData(sesiones)
         }
     }
 
@@ -434,21 +446,8 @@ class PomodoroActivity : AppCompatActivity() {
         }
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Pomodoro",
-                NotificationManager.IMPORTANCE_HIGH
-            )
-            channel.description = "Notificaciones del temporizador Pomodoro"
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
-        }
-    }
-
     private fun showNotification() {
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, PomodoroNotifications.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("FocusUp")
             .setContentText("Tu sesion Pomodoro ha terminado!")
@@ -459,7 +458,7 @@ class PomodoroActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            manager.notify(1, builder.build())
+            manager.notify(PomodoroNotifications.NOTIFICATION_ID, builder.build())
         }
     }
 

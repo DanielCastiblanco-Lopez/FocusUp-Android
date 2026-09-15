@@ -2,11 +2,11 @@ package com.example.focusup
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
 
 /**
  * Vista personalizada que dibuja un anillo de progreso circular.
@@ -19,7 +19,7 @@ class CircularProgressView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     private val backgroundPaint = Paint().apply {
-        color = Color.parseColor("#D5DBDB")
+        color = ContextCompat.getColor(context, R.color.progress_track)
         style = Paint.Style.STROKE
         strokeWidth = 18f
         isAntiAlias = true
@@ -27,7 +27,7 @@ class CircularProgressView @JvmOverloads constructor(
     }
 
     private val progressPaint = Paint().apply {
-        color = Color.parseColor("#18BC9C")
+        color = ContextCompat.getColor(context, R.color.primary)
         style = Paint.Style.STROKE
         strokeWidth = 18f
         isAntiAlias = true

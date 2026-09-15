@@ -1,6 +1,5 @@
 package com.example.focusup
 
-import android.graphics.Color
 import android.graphics.Paint
 import android.view.LayoutInflater
 import android.view.View
@@ -9,7 +8,9 @@ import android.widget.CheckBox
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
+import com.example.focusup.data.Priority
 import com.example.focusup.data.Task
 
 class TaskAdapter(
@@ -45,11 +46,7 @@ class TaskAdapter(
         holder.tvTaskDeadline.text = "Vence: ${task.deadline}"
         holder.tvPriority.text = task.priority
 
-        val color = when (task.priority) {
-            "Alta" -> Color.parseColor("#E74C3C")
-            "Media" -> Color.parseColor("#F39C12")
-            else -> Color.parseColor("#27AE60")
-        }
+        val color = ContextCompat.getColor(holder.itemView.context, Priority.fromLabel(task.priority).colorRes)
         holder.tvPriority.background.setTint(color)
 
         holder.ivHasNote.visibility = if (task.note.isNotBlank()) View.VISIBLE else View.GONE

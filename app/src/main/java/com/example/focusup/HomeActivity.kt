@@ -10,7 +10,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
+import androidx.core.content.ContextCompat
 import com.example.focusup.data.PomodoroStorage
+import com.example.focusup.data.Priority
 import com.example.focusup.data.StreakStorage
 import com.example.focusup.data.Task
 import com.example.focusup.data.TaskStorage
@@ -128,7 +130,7 @@ class HomeActivity : AppCompatActivity() {
         if (pendientes.isEmpty()) {
             tvNextTask.text = "No tienes tareas pendientes"
             tvNextTaskDetail.visibility = View.GONE
-            barraColor.setBackgroundColor(Color.parseColor("#BDC3C7"))
+            barraColor.setBackgroundColor(ContextCompat.getColor(this, R.color.bar_inactive))
             return
         }
 
@@ -137,11 +139,7 @@ class HomeActivity : AppCompatActivity() {
 
         tvNextTask.text = proxima.title
 
-        val colorPrioridad = when (proxima.priority) {
-            "Alta" -> Color.parseColor("#E74C3C")
-            "Media" -> Color.parseColor("#F39C12")
-            else -> Color.parseColor("#27AE60")
-        }
+        val colorPrioridad = ContextCompat.getColor(this, Priority.fromLabel(proxima.priority).colorRes)
         barraColor.setBackgroundColor(colorPrioridad)
 
         val emoji = when (proxima.priority) {
@@ -218,7 +216,7 @@ class HomeActivity : AppCompatActivity() {
             tvEtiqueta.textSize = 11f
             tvEtiqueta.gravity = Gravity.CENTER
             tvEtiqueta.setTextColor(
-                if (esHoy) Color.parseColor("#18BC9C") else Color.parseColor("#7F8C8D")
+                if (esHoy) ContextCompat.getColor(this, R.color.primary) else ContextCompat.getColor(this, R.color.text_secondary)
             )
             if (esHoy) tvEtiqueta.setTypeface(null, Typeface.BOLD)
             columna.addView(tvEtiqueta)
@@ -236,7 +234,7 @@ class HomeActivity : AppCompatActivity() {
                 tvNumero.setTextColor(Color.WHITE)
                 tvNumero.setTypeface(null, Typeface.BOLD)
             } else {
-                tvNumero.setTextColor(Color.parseColor("#2C3E50"))
+                tvNumero.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
             }
             columna.addView(tvNumero)
 
@@ -246,9 +244,9 @@ class HomeActivity : AppCompatActivity() {
             puntoIndicador.layoutParams = puntoParams
             if (tareasDelDia.isNotEmpty()) {
                 puntoIndicador.setBackgroundResource(R.drawable.bg_avatar_circle)
-                val tieneAltaPrioridad = tareasDelDia.any { it.priority == "Alta" && !it.isDone }
+                val tieneAltaPrioridad = tareasDelDia.any { it.priority == Priority.ALTA.label && !it.isDone }
                 puntoIndicador.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                    if (tieneAltaPrioridad) Color.parseColor("#E74C3C") else Color.parseColor("#18BC9C")
+                    ContextCompat.getColor(this, if (tieneAltaPrioridad) Priority.ALTA.colorRes else R.color.primary)
                 )
             } else {
                 puntoIndicador.visibility = View.INVISIBLE
@@ -298,11 +296,7 @@ class HomeActivity : AppCompatActivity() {
                 tvTitle.text = task.title
                 tvStatus.text = if (task.isDone) "Completada" else "Pendiente"
 
-                val color = when (task.priority) {
-                    "Alta" -> Color.parseColor("#E74C3C")
-                    "Media" -> Color.parseColor("#F39C12")
-                    else -> Color.parseColor("#27AE60")
-                }
+                val color = ContextCompat.getColor(this, Priority.fromLabel(task.priority).colorRes)
                 priorityBar.setBackgroundColor(color)
 
                 if (task.isDone) {

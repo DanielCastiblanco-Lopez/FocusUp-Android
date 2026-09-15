@@ -257,11 +257,10 @@ class DashboardActivity : AppCompatActivity() {
 
         tvDetailTitle.text = task.title
         tvDetailPriority.text = task.priority
-        val color = when (task.priority) {
-            "Alta" -> android.graphics.Color.parseColor("#E74C3C")
-            "Media" -> android.graphics.Color.parseColor("#F39C12")
-            else -> android.graphics.Color.parseColor("#27AE60")
-        }
+        val color = androidx.core.content.ContextCompat.getColor(
+            this,
+            com.example.focusup.data.Priority.fromLabel(task.priority).colorRes
+        )
         tvDetailPriority.background.setTint(color)
         tvDetailDeadline.text = "Vence: ${task.deadline}"
         etDetailNote.setText(task.note)

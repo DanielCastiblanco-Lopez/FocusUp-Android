@@ -11,7 +11,12 @@ import com.example.focusup.data.User
  * Base de datos SQLite real de FocusUp, manejada con Room.
  * Reemplaza el JSON guardado en SharedPreferences que usaba el proyecto antes.
  */
-@Database(entities = [Task::class, User::class], version = 1, exportSchema = false)
+// version 2: Task.id paso de "System.currentTimeMillis() a mano" a
+// autoGenerate=true (ver Task.kt). Es un cambio de esquema, asi que sube la
+// version; fallbackToDestructiveMigration() ya cubre la migracion (borra y
+// recrea la base local, aceptable en desarrollo/proyecto academico sin
+// datos de produccion que proteger).
+@Database(entities = [Task::class, User::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun taskDao(): TaskDao

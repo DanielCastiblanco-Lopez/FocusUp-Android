@@ -175,12 +175,14 @@
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
-            <!-- Contenedor dinamico de sesiones recientes -->
-            <LinearLayout
+            <!-- Antes: LinearLayout donde se armaban las tarjetas a mano en Kotlin.
+                 Ahora: RecyclerView + SessionAdapter (ver mostrarUltimasSesiones()). -->
+            <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/containerRecentSessionsPomodoro"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical" />
+                android:nestedScrollingEnabled="false"
+                android:overScrollMode="never" />
 
             <TextView
                 android:id="@+id/tvNoSessionsPomodoro"
