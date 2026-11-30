@@ -5,16 +5,13 @@ import android.os.Bundle
 import android.util.Patterns
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
 import com.example.focusup.data.PomodoroStorage
 import com.example.focusup.data.TaskStorage
 import com.example.focusup.data.UserStorage
-import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
 
-class ProfileActivity : AppCompatActivity() {
+class ProfileActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,31 +39,7 @@ class ProfileActivity : AppCompatActivity() {
             finish()
         }
 
-        val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
-        bottomNav.selectedItemId = R.id.nav_profile
-
-        bottomNav.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_home -> {
-                    NavUtils.goTo(this, HomeActivity::class.java)
-                    true
-                }
-                R.id.nav_tasks -> {
-                    NavUtils.goTo(this, DashboardActivity::class.java)
-                    true
-                }
-                R.id.nav_pomodoro -> {
-                    NavUtils.goTo(this, PomodoroActivity::class.java)
-                    true
-                }
-                R.id.nav_statistics -> {
-                    NavUtils.goTo(this, StatisticsActivity::class.java)
-                    true
-                }
-                R.id.nav_profile -> true
-                else -> false
-            }
-        }
+        setupBottomNav(R.id.nav_profile)
 
         cargarDatosPerfil()
     }

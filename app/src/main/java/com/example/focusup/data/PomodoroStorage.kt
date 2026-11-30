@@ -3,7 +3,8 @@ package com.example.focusup.data
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Calendar
+import com.example.focusup.domain.StatsCalculator
+import java.time.LocalDate
 
 /**
  * Guarda y lee las sesiones Pomodoro completadas, en SharedPreferences como JSON.
@@ -60,131 +61,52 @@ object PomodoroStorage {
         saveSessions(context, sessions)
     }
 
-    // ===================== Limites de periodo =====================
+    // ===================== Periodos y metricas =====================
+    // Los calculos viven en StatsCalculator (logica pura, probada con JUnit);
+    // este objeto solo lee las sesiones guardadas y las pasa al calculador.
 
-    /** Timestamp del Lunes 00:00:00 de la semana actual */
-    private fun inicioSemanaActual(): Long {
-        val cal = Calendar.getInstance()
-        val diaSemana = cal.get(Calendar.DAY_OF_WEEK) // 1=Domingo .. 7=Sabado
-        val diasARetroceder = if (diaSemana == Calendar.SUNDAY) 6 else diaSemana - Calendar.MONDAY
-        cal.add(Calendar.DAY_OF_YEAR, -diasARetroceder)
-        cal.set(Calendar.HOUR_OF_DAY, 0)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        return cal.timeInMillis
-    }
-
-    /** Timestamp del dia 1 00:00:00 del mes actual */
-    private fun inicioMesActual(): Long {
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.DAY_OF_MONTH, 1)
-        cal.set(Calendar.HOUR_OF_DAY, 0)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        return cal.timeInMillis
+    private fun fromOf(period: Period): LocalDate? = when (period) {
+        Period.WEEK -> StatsCalculator.weekStart(LocalDate.now())
+        Period.MONTH -> StatsCalculator.monthStart(LocalDate.now())
+        Period.ALL -> null
     }
 
     /** Filtra las sesiones segun el periodo solicitado */
-    fun getSessionsForPeriod(context: Context, period: Period): List<PomodoroSession> {
-        val sessions = getSessions(context)
-        return when (period) {
-            Period.WEEK -> {
-                val inicio = inicioSemanaActual()
-                sessions.filter { it.timestamp >= inicio }
-            }
-            Period.MONTH -> {
-                val inicio = inicioMesActual()
-                sessions.filter { it.timestamp >= inicio }
-            }
-            Period.ALL -> sessions
-        }
-    }
+    fun getSessionsForPeriod(context: Context, period: Period): List<PomodoroSession> =
+        StatsCalculator.filterFrom(getSessions(context), fromOf(period))
 
     fun getTotalMinutesForPeriod(context: Context, period: Period): Int =
-        getSessionsForPeriod(context, period).sumOf { it.minutes }
+        StatsCalculator.totalMinutes(getSessionsForPeriod(context, period))
 
     fun getSessionCountForPeriod(context: Context, period: Period): Int =
         getSessionsForPeriod(context, period).size
 
-    // ===================== Compatibilidad con codigo existente =====================
-
     fun getTotalMinutes(context: Context): Int = getTotalMinutesForPeriod(context, Period.ALL)
 
-    fun getMinutesToday(context: Context): Int {
-        val today = Calendar.getInstance()
-        val todayDay = today.get(Calendar.DAY_OF_YEAR)
-        val todayYear = today.get(Calendar.YEAR)
-
-        return getSessions(context).filter { session ->
-            val cal = Calendar.getInstance()
-            cal.timeInMillis = session.timestamp
-            cal.get(Calendar.DAY_OF_YEAR) == todayDay &&
-                cal.get(Calendar.YEAR) == todayYear
-        }.sumOf { it.minutes }
-    }
+    fun getMinutesToday(context: Context): Int =
+        StatsCalculator.minutesOn(getSessions(context), LocalDate.now())
 
     fun getSessionCount(context: Context): Int = getSessionCountForPeriod(context, Period.ALL)
 
     /**
      * Minutos estudiados por dia, para la semana actual (Lunes a Domingo).
-     * Devuelve un mapa donde la clave es Calendar.DAY_OF_WEEK (1=Domingo .. 7=Sabado)
+     * La clave es Calendar.DAY_OF_WEEK (1=Domingo .. 7=Sabado)
      */
     fun getMinutesByDayOfWeek(context: Context): Map<Int, Int> {
-        val sessions = getSessionsForPeriod(context, Period.WEEK)
         val result = mutableMapOf<Int, Int>()
-        for (s in sessions) {
+        for (s in getSessionsForPeriod(context, Period.WEEK)) {
             result[s.dayOfWeek] = (result[s.dayOfWeek] ?: 0) + s.minutes
         }
         return result
     }
 
-    // ===================== Metricas avanzadas para el resumen total =====================
+    fun getTotalDaysStudied(context: Context): Int = StatsCalculator.daysStudied(getSessions(context))
 
-    /** Numero de dias distintos (con al menos una sesion) en toda la historia */
-    fun getTotalDaysStudied(context: Context): Int {
-        val sessions = getSessions(context)
-        val diasUnicos = sessions.map { session ->
-            val cal = Calendar.getInstance()
-            cal.timeInMillis = session.timestamp
-            Pair(cal.get(Calendar.DAY_OF_YEAR), cal.get(Calendar.YEAR))
-        }.toSet()
-        return diasUnicos.size
-    }
+    fun getAverageMinutesPerDay(context: Context): Int =
+        StatsCalculator.averageMinutesPerDay(getSessions(context))
 
-    /** Promedio de minutos por dia estudiado (no por dia calendario, sino por dia con actividad) */
-    fun getAverageMinutesPerDay(context: Context): Int {
-        val totalMinutos = getTotalMinutes(context)
-        val diasEstudiados = getTotalDaysStudied(context)
-        return if (diasEstudiados > 0) totalMinutos / diasEstudiados else 0
-    }
+    fun getRecordMinutesInADay(context: Context): Int =
+        StatsCalculator.recordMinutesInADay(getSessions(context))
 
-    /** El record de minutos estudiados en un solo dia */
-    fun getRecordMinutesInADay(context: Context): Int {
-        val sessions = getSessions(context)
-        val minutosPorDia = mutableMapOf<Pair<Int, Int>, Int>()
-        for (s in sessions) {
-            val cal = Calendar.getInstance()
-            cal.timeInMillis = s.timestamp
-            val clave = Pair(cal.get(Calendar.DAY_OF_YEAR), cal.get(Calendar.YEAR))
-            minutosPorDia[clave] = (minutosPorDia[clave] ?: 0) + s.minutes
-        }
-        return minutosPorDia.values.maxOrNull() ?: 0
-    }
-
-    /** Minutos estudiados en la semana mas productiva de toda la historia */
-    fun getBestWeekMinutes(context: Context): Int {
-        val sessions = getSessions(context)
-        if (sessions.isEmpty()) return 0
-
-        val minutosPorSemana = mutableMapOf<Pair<Int, Int>, Int>()
-        for (s in sessions) {
-            val cal = Calendar.getInstance()
-            cal.timeInMillis = s.timestamp
-            val clave = Pair(cal.get(Calendar.WEEK_OF_YEAR), cal.get(Calendar.YEAR))
-            minutosPorSemana[clave] = (minutosPorSemana[clave] ?: 0) + s.minutes
-        }
-        return minutosPorSemana.values.maxOrNull() ?: 0
-    }
+    fun getBestWeekMinutes(context: Context): Int = StatsCalculator.bestWeekMinutes(getSessions(context))
 }

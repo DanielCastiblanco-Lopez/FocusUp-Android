@@ -6,15 +6,13 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.cardview.widget.CardView
 import com.example.focusup.data.PomodoroStorage
 import com.example.focusup.data.TaskStorage
-import com.google.android.material.bottomnavigation.BottomNavigationView
 import java.util.Calendar
 
-class StatisticsActivity : AppCompatActivity() {
+class StatisticsActivity : BaseActivity() {
 
     private var periodoActual = PomodoroStorage.Period.WEEK
 
@@ -49,31 +47,7 @@ class StatisticsActivity : AppCompatActivity() {
             startActivity(Intent(this, FullSummaryActivity::class.java))
         }
 
-        val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
-        bottomNav.selectedItemId = R.id.nav_statistics
-
-        bottomNav.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_home -> {
-                    NavUtils.goTo(this, HomeActivity::class.java)
-                    true
-                }
-                R.id.nav_tasks -> {
-                    NavUtils.goTo(this, DashboardActivity::class.java)
-                    true
-                }
-                R.id.nav_pomodoro -> {
-                    NavUtils.goTo(this, PomodoroActivity::class.java)
-                    true
-                }
-                R.id.nav_statistics -> true
-                R.id.nav_profile -> {
-                    NavUtils.goTo(this, ProfileActivity::class.java)
-                    true
-                }
-                else -> false
-            }
-        }
+        setupBottomNav(R.id.nav_statistics)
 
         cargarEstadisticas()
     }

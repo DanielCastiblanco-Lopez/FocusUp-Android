@@ -79,4 +79,22 @@ class TaskDaoTest {
         assertEquals(2, dao.getPendingCount())
         assertEquals(1, dao.getCompletedCount())
     }
+
+    @Test
+    fun insertarDosTareasSinIdExplicito_generaIdsDistintos() {
+        // Regresion del bug real: antes Task.id se generaba con
+        // System.currentTimeMillis(), asi que dos tareas creadas muy rapido
+        // (mismo milisegundo) podian terminar con el mismo id y, con
+        // OnConflictStrategy.REPLACE, una silenciosamente pisaba a la otra.
+        // Con autoGenerate=true, Room nunca repite un id aunque el default
+        // (0) sea el mismo para las dos antes de insertar.
+        dao.insert(Task(title = "Tarea A", deadline = "hoy", priority = "Alta"))
+        dao.insert(Task(title = "Tarea B", deadline = "hoy", priority = "Media"))
+
+        val todas = dao.getAll()
+
+        assertEquals(2, todas.size)
+        assertTrue(todas[0].id != todas[1].id)
+        assertTrue(todas.all { it.id != 0L })
+    }
 }

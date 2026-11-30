@@ -15,7 +15,6 @@ import android.widget.AutoCompleteTextView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.cardview.widget.CardView
 import androidx.core.app.NotificationCompat
@@ -24,11 +23,10 @@ import com.example.focusup.data.PomodoroState
 import com.example.focusup.data.PomodoroStorage
 import com.example.focusup.data.StreakStorage
 import com.example.focusup.data.TaskStorage
-import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import java.util.Calendar
 
-class PomodoroActivity : AppCompatActivity() {
+class PomodoroActivity : BaseActivity() {
 
     private lateinit var tvTimer: TextView
     private lateinit var tvSessionStatus: TextView
@@ -110,31 +108,7 @@ class PomodoroActivity : AppCompatActivity() {
             pauseTimer()
         }
 
-        val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
-        bottomNav.selectedItemId = R.id.nav_pomodoro
-
-        bottomNav.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_home -> {
-                    NavUtils.goTo(this, HomeActivity::class.java)
-                    true
-                }
-                R.id.nav_tasks -> {
-                    NavUtils.goTo(this, DashboardActivity::class.java)
-                    true
-                }
-                R.id.nav_pomodoro -> true
-                R.id.nav_statistics -> {
-                    NavUtils.goTo(this, StatisticsActivity::class.java)
-                    true
-                }
-                R.id.nav_profile -> {
-                    NavUtils.goTo(this, ProfileActivity::class.java)
-                    true
-                }
-                else -> false
-            }
-        }
+        setupBottomNav(R.id.nav_pomodoro)
 
         restaurarEstadoGuardado()
     }

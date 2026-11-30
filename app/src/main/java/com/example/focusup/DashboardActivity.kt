@@ -6,13 +6,12 @@ import android.os.Bundle
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.focusup.data.StreakStorage
 import com.example.focusup.data.Task
 import com.example.focusup.data.TaskStorage
-import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.example.focusup.domain.TaskFilter
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
@@ -21,13 +20,13 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import java.util.Calendar
 
-class DashboardActivity : AppCompatActivity() {
+class DashboardActivity : BaseActivity() {
 
     private lateinit var adapter: TaskAdapter
     private lateinit var chipAll: Chip
     private lateinit var chipPending: Chip
     private lateinit var chipCompleted: Chip
-    private var currentFilter = "Todas"
+    private var currentFilter = TaskFilter.ALL
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,17 +56,17 @@ class DashboardActivity : AppCompatActivity() {
 
         chipAll.setOnClickListener {
             chipAll.isChecked = true
-            currentFilter = "Todas"
+            currentFilter = TaskFilter.ALL
             refreshList()
         }
         chipPending.setOnClickListener {
             chipPending.isChecked = true
-            currentFilter = "Pendientes"
+            currentFilter = TaskFilter.PENDING
             refreshList()
         }
         chipCompleted.setOnClickListener {
             chipCompleted.isChecked = true
-            currentFilter = "Completadas"
+            currentFilter = TaskFilter.COMPLETED
             refreshList()
         }
 
@@ -81,31 +80,7 @@ class DashboardActivity : AppCompatActivity() {
             NavUtils.goTo(this, ProfileActivity::class.java, terminarActual = false)
         }
 
-        val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
-        bottomNav.selectedItemId = R.id.nav_tasks
-
-        bottomNav.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_home -> {
-                    NavUtils.goTo(this, HomeActivity::class.java)
-                    true
-                }
-                R.id.nav_tasks -> true
-                R.id.nav_pomodoro -> {
-                    NavUtils.goTo(this, PomodoroActivity::class.java)
-                    true
-                }
-                R.id.nav_statistics -> {
-                    NavUtils.goTo(this, StatisticsActivity::class.java)
-                    true
-                }
-                R.id.nav_profile -> {
-                    NavUtils.goTo(this, ProfileActivity::class.java)
-                    true
-                }
-                else -> false
-            }
-        }
+        setupBottomNav(R.id.nav_tasks)
     }
 
     override fun onResume() {
@@ -115,11 +90,8 @@ class DashboardActivity : AppCompatActivity() {
 
     private fun refreshList() {
         val allTasks = TaskStorage.getTasks(this)
-        val filtered = when (currentFilter) {
-            "Pendientes" -> allTasks.filter { !it.isDone }
-            "Completadas" -> allTasks.filter { it.isDone }
-            else -> allTasks
-        }
+        // La regla del filtro vive en TaskFilter (dominio), probada con JUnit.
+        val filtered = TaskFilter.apply(allTasks, currentFilter)
         adapter.updateData(filtered)
         actualizarEstadoVacio(filtered.isEmpty())
     }
@@ -133,8 +105,8 @@ class DashboardActivity : AppCompatActivity() {
             containerEmptyState.visibility = View.VISIBLE
             rvTasks.visibility = View.GONE
             tvEmptyStateMessage.text = when (currentFilter) {
-                "Pendientes" -> "No tienes tareas pendientes"
-                "Completadas" -> "Aun no has completado ninguna tarea"
+                TaskFilter.PENDING -> "No tienes tareas pendientes"
+                TaskFilter.COMPLETED -> "Aun no has completado ninguna tarea"
                 else -> "No tienes tareas todavia. Toca + para crear la primera"
             }
         } else {

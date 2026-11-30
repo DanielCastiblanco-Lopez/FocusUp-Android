@@ -8,7 +8,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
 import androidx.core.content.ContextCompat
 import com.example.focusup.data.PomodoroStorage
@@ -16,11 +15,10 @@ import com.example.focusup.data.Priority
 import com.example.focusup.data.StreakStorage
 import com.example.focusup.data.Task
 import com.example.focusup.data.TaskStorage
-import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import java.util.Calendar
 
-class HomeActivity : AppCompatActivity() {
+class HomeActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,31 +39,7 @@ class HomeActivity : AppCompatActivity() {
             NavUtils.goTo(this, DashboardActivity::class.java, terminarActual = false)
         }
 
-        val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
-        bottomNav.selectedItemId = R.id.nav_home
-
-        bottomNav.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_home -> true
-                R.id.nav_tasks -> {
-                    NavUtils.goTo(this, DashboardActivity::class.java)
-                    true
-                }
-                R.id.nav_pomodoro -> {
-                    NavUtils.goTo(this, PomodoroActivity::class.java)
-                    true
-                }
-                R.id.nav_statistics -> {
-                    NavUtils.goTo(this, StatisticsActivity::class.java)
-                    true
-                }
-                R.id.nav_profile -> {
-                    NavUtils.goTo(this, ProfileActivity::class.java)
-                    true
-                }
-                else -> false
-            }
-        }
+        setupBottomNav(R.id.nav_home)
 
         cargarSaludo()
         cargarResumen()
